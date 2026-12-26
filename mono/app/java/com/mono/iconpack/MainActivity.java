@@ -36,9 +36,13 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class MainActivity extends Activity {
     private static final String NOVA = "com.teslacoilsw.launcher";
@@ -54,6 +58,11 @@ public class MainActivity extends Activity {
     private TextView coverage;
     private TextView missing;
     private GridLayout grid;
+    private TextView addAll;
+
+    private final List<App> themed = new ArrayList<>();
+    private final Deque<App> queue = new ArrayDeque<>(); // what Add all still has to do
+    private App asked;                                   // the one the launcher is showing now
 
     @Override
     protected void onCreate(Bundle state) {
@@ -90,6 +99,16 @@ public class MainActivity extends Activity {
         add(wallpaperRow(side), 0, 16);
 
         add(heading(R.string.your_apps), side, 40);
+        addAll = button("", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                queue.clear();
+                queue.addAll(notAdded());
+                addNext();
+            }
+        });
+        addAll.setVisibility(View.GONE);
+        add(addAll, side, 16);
         grid = new GridLayout(this);
         int width = getResources().getDisplayMetrics().widthPixels - 2 * side;
         grid.setColumnCount(Math.max(4, width / dp(88)));
@@ -104,6 +123,18 @@ public class MainActivity extends Activity {
 
         setContentView(scroll);
         loadApps();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshAddAll();
+        if (asked == null) return;
+        // Back from the launcher's pop-up. Android has no "cancelled" signal, so look.
+        App last = asked;
+        asked = null;
+        if (!notAdded().contains(last)) addNext();
+        else askToSkip(last);
     }
 
     // ---- Your apps -------------------------------------------------------
@@ -168,6 +199,7 @@ public class MainActivity extends Activity {
                 without.add(app.label);
                 continue;
             }
+            themed.add(app);
             LinearLayout box = new LinearLayout(this);
             box.setOrientation(LinearLayout.VERTICAL);
             box.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -194,6 +226,7 @@ public class MainActivity extends Activity {
             lp.bottomMargin = dp(16);
             grid.addView(box, lp);
         }
+        refreshAddAll();
         coverage.setText(getString(R.string.coverage, apps.size() - without.size(), apps.size()));
         if (!without.isEmpty()) {
             missing.setText(getString(R.string.missing, TextUtils.join(", ", without)));
@@ -203,12 +236,61 @@ public class MainActivity extends Activity {
 
     // ---- Applying --------------------------------------------------------
 
-    /** Asks the launcher to add a shortcut that opens the app but shows the Mono icon. */
-    private void addToHomeScreen(App app) {
+    /** Apps with a Mono icon that isn't on the home screen. */
+    private List<App> notAdded() {
+        Set<String> added = new HashSet<>();
+        ShortcutManager shortcuts = getSystemService(ShortcutManager.class);
+        if (shortcuts != null) {
+            for (ShortcutInfo info : shortcuts.getPinnedShortcuts()) added.add(info.getId());
+        }
+        List<App> rest = new ArrayList<>();
+        for (App app : themed) {
+            if (!added.contains(app.component.flattenToString())) rest.add(app);
+        }
+        return rest;
+    }
+
+    private void refreshAddAll() {
+        int left = notAdded().size();
+        addAll.setVisibility(left == 0 ? View.GONE : View.VISIBLE);
+        addAll.setText(getString(left == themed.size() ? R.string.add_all : R.string.add_rest, left));
+    }
+
+    /** Add all: ask for one app, then onResume carries on with the next. */
+    private void addNext() {
+        App next = queue.poll();
+        if (next == null) {
+            toast(getString(R.string.all_added));
+        } else if (addToHomeScreen(next)) {
+            asked = next;
+        } else {
+            queue.clear();
+        }
+    }
+
+    private void askToSkip(App app) {
+        if (queue.isEmpty()) return;
+        new AlertDialog.Builder(this)
+                .setTitle(getString(R.string.not_added, app.label))
+                .setPositiveButton(R.string.skip, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        addNext();
+                    }
+                })
+                .setNegativeButton(R.string.stop, null)
+                .show();
+    }
+
+    /**
+     * Asks the launcher to add a shortcut that opens the app but shows the Mono icon.
+     * Returns whether the launcher took the request; the user still has to confirm it.
+     */
+    private boolean addToHomeScreen(App app) {
         ShortcutManager shortcuts = getSystemService(ShortcutManager.class);
         if (shortcuts == null || !shortcuts.isRequestPinShortcutSupported()) {
             toast(getString(R.string.pin_unsupported));
-            return;
+            return false;
         }
         // Draw both layers edge to edge; the launcher cuts them to its own icon shape.
         AdaptiveIconDrawable icon = (AdaptiveIconDrawable) getDrawable(app.shortcutIcon);
@@ -225,7 +307,7 @@ public class MainActivity extends Activity {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         try {
-            shortcuts.requestPinShortcut(
+            return shortcuts.requestPinShortcut(
                     new ShortcutInfo.Builder(this, app.component.flattenToString())
                             .setShortLabel(app.label)
                             .setIcon(Icon.createWithAdaptiveBitmap(bitmap))
@@ -234,19 +316,12 @@ public class MainActivity extends Activity {
         } catch (RuntimeException e) {
             Log.w("Mono", "The launcher refused the shortcut", e);
             toast(getString(R.string.pin_unsupported));
+            return false;
         }
     }
 
     private View applyButton() {
-        TextView button = text(getString(R.string.apply), 16, Color.BLACK);
-        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        button.setGravity(Gravity.CENTER);
-        button.setMinHeight(dp(52));
-        GradientDrawable white = new GradientDrawable();
-        white.setColor(Color.WHITE);
-        white.setCornerRadius(dp(26));
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), white, null));
-        button.setOnClickListener(new View.OnClickListener() {
+        return button(getString(R.string.apply), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 try {
@@ -261,7 +336,6 @@ public class MainActivity extends Activity {
                 }
             }
         });
-        return button;
     }
 
     private boolean isInstalled(String pkg) {
@@ -354,6 +428,19 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(side, dp(topDp), side, 0);
         page.addView(view, lp);
+    }
+
+    private TextView button(String label, View.OnClickListener action) {
+        TextView button = text(label, 16, Color.BLACK);
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        button.setGravity(Gravity.CENTER);
+        button.setMinHeight(dp(52));
+        GradientDrawable white = new GradientDrawable();
+        white.setColor(Color.WHITE);
+        white.setCornerRadius(dp(26));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33000000), white, null));
+        button.setOnClickListener(action);
+        return button;
     }
 
     private TextView heading(int string) {

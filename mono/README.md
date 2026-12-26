@@ -11,8 +11,9 @@ launchers that support them, such as Nova and Lawnchair.
 1. Download [`Mono.apk`](Mono.apk) on the phone and open it. Allow installs from that app if Android asks.
 2. Open Mono and tap a wallpaper to set it.
 3. Add the icons:
-   - **Pixel Launcher:** it doesn't accept icon packs, so tap an app under **Your apps**, then
-     **Add to home screen**. Remove the old icon from the home screen, but don't uninstall the app.
+   - **Pixel Launcher:** it doesn't accept icon packs, so under **Your apps** tap one app
+     or **Add all**, and confirm each icon. To put one exactly where the old icon was, remove the
+     old icon first (don't uninstall the app), then hold the new one in the pop-up and drag it there.
      For the rest, use Wallpaper & style › Icons › Minimal.
    - **Nova:** tap **Apply in Nova**, or go to Nova Settings › Look & feel › Icon style › Icon theme.
    - **Lawnchair:** Home settings › General › Icon pack › Mono.
