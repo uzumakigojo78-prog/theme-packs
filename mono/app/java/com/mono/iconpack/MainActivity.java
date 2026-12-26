@@ -81,15 +81,15 @@ public class MainActivity extends Activity {
         coverage = text(getString(R.string.checking), 16, Color.WHITE);
         add(coverage, side, 16);
 
-        add(heading(R.string.pixel_title), side, 40);
-        add(text(getString(R.string.pixel_steps), 14, GREY), side, 8);
+        if (isInstalled(NOVA)) add(applyButton(), side, 24);
+        add(heading(R.string.steps_title), side, 40);
+        add(text(getString(R.string.steps), 14, GREY), side, 8);
 
         add(heading(R.string.wallpapers), side, 40);
         add(text(getString(R.string.wallpaper_hint), 14, GREY), side, 4);
         add(wallpaperRow(side), 0, 16);
 
         add(heading(R.string.your_apps), side, 40);
-        add(text(getString(R.string.your_apps_hint), 14, GREY), side, 4);
         grid = new GridLayout(this);
         int width = getResources().getDisplayMetrics().widthPixels - 2 * side;
         grid.setColumnCount(Math.max(4, width / dp(88)));
@@ -97,10 +97,6 @@ public class MainActivity extends Activity {
         missing = text("", 14, GREY);
         missing.setVisibility(View.GONE);
         add(missing, side, 16);
-
-        add(heading(R.string.steps_title), side, 40);
-        add(text(getString(R.string.steps), 14, GREY), side, 8);
-        if (isInstalled(NOVA)) add(applyButton(), side, 16);
 
         add(heading(R.string.credits_title), side, 40);
         add(text(getString(R.string.credits), 14, GREY), side, 8);
@@ -185,7 +181,6 @@ public class MainActivity extends Activity {
             box.addView(label, new LinearLayout.LayoutParams(cell - dp(8),
                     ViewGroup.LayoutParams.WRAP_CONTENT));
             box.setContentDescription(getString(R.string.add_label, app.label));
-            box.setPadding(0, dp(8), 0, dp(8));
             box.setBackground(new RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), null,
                     new ColorDrawable(Color.WHITE)));
             box.setOnClickListener(new View.OnClickListener() {
@@ -196,6 +191,7 @@ public class MainActivity extends Activity {
             });
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
             lp.width = cell;
+            lp.bottomMargin = dp(16);
             grid.addView(box, lp);
         }
         coverage.setText(getString(R.string.coverage, apps.size() - without.size(), apps.size()));
