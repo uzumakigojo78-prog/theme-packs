@@ -1,17 +1,21 @@
 # Mono
 
 A white-on-black icon pack for Android 8.0 and newer, with five matching wallpapers.
-It works in launchers that support icon packs, such as Nova and Lawnchair.
+It works on the Pixel Launcher through home screen shortcuts, and as a full icon pack in
+launchers that support them, such as Nova and Lawnchair.
 
 ![The Mono app](preview.png)
 
 ## Install
 
 1. Download [`Mono.apk`](Mono.apk) on the phone and open it. Allow installs from that app if Android asks.
-2. Apply it:
-   - **Nova:** open Mono and tap **Apply in Nova**, or go to Nova Settings › Look & feel › Icon style › Icon theme.
+2. Open Mono and tap a wallpaper to set it.
+3. Add the icons:
+   - **Pixel Launcher:** it doesn't accept icon packs, so tap an app under **Your apps**, then
+     **Add to home screen**. Remove the old icon from the home screen, but don't uninstall the app.
+     For the rest, use Wallpaper & style › Icons › Minimal.
+   - **Nova:** tap **Apply in Nova**, or go to Nova Settings › Look & feel › Icon style › Icon theme.
    - **Lawnchair:** Home settings › General › Icon pack › Mono.
-3. Open Mono and tap a wallpaper to set it.
 
 ## Build
 
@@ -25,7 +29,7 @@ installs an update over the old version if both were signed with the same key.
 |---|---|
 | `tools/convert_icons.py` | Turns the Lawnicons SVGs into white-on-black Android icons and writes the app list |
 | `tools/make_wallpapers.py` | Draws the wallpapers |
-| `app/java` | The app: shows your apps, applies the pack in Nova, sets wallpapers |
+| `app/java` | The app: shows your apps, adds home screen shortcuts, applies the pack in Nova, sets wallpapers |
 
 ## Credits
 

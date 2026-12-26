@@ -3,16 +3,24 @@ package com.mono.iconpack;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.WallpaperManager;
+import android.content.ComponentName;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
+import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.content.res.ColorStateList;
+import android.graphics.drawable.Icon;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.Log;
@@ -73,15 +81,15 @@ public class MainActivity extends Activity {
         coverage = text(getString(R.string.checking), 16, Color.WHITE);
         add(coverage, side, 16);
 
-        if (isInstalled(NOVA)) add(applyButton(), side, 24);
-        add(heading(R.string.steps_title), side, 40);
-        add(text(getString(R.string.steps), 14, GREY), side, 8);
+        add(heading(R.string.pixel_title), side, 40);
+        add(text(getString(R.string.pixel_steps), 14, GREY), side, 8);
 
         add(heading(R.string.wallpapers), side, 40);
         add(text(getString(R.string.wallpaper_hint), 14, GREY), side, 4);
         add(wallpaperRow(side), 0, 16);
 
         add(heading(R.string.your_apps), side, 40);
+        add(text(getString(R.string.your_apps_hint), 14, GREY), side, 4);
         grid = new GridLayout(this);
         int width = getResources().getDisplayMetrics().widthPixels - 2 * side;
         grid.setColumnCount(Math.max(4, width / dp(88)));
@@ -89,6 +97,10 @@ public class MainActivity extends Activity {
         missing = text("", 14, GREY);
         missing.setVisibility(View.GONE);
         add(missing, side, 16);
+
+        add(heading(R.string.steps_title), side, 40);
+        add(text(getString(R.string.steps), 14, GREY), side, 8);
+        if (isInstalled(NOVA)) add(applyButton(), side, 16);
 
         add(heading(R.string.credits_title), side, 40);
         add(text(getString(R.string.credits), 14, GREY), side, 8);
@@ -102,7 +114,9 @@ public class MainActivity extends Activity {
 
     private static final class App implements Comparable<App> {
         String label;
-        int icon;
+        ComponentName component;
+        int icon;          // shown in this app; a calendar has today's date
+        int shortcutIcon;  // used on the home screen, where it can't change daily
 
         @Override
         public int compareTo(App other) {
@@ -125,9 +139,10 @@ public class MainActivity extends Activity {
                         if (pkg.equals(getPackageName())) continue;
                         App app = new App();
                         app.label = String.valueOf(info.loadLabel(pm));
-                        String name = map.find(pkg, info.activityInfo.name);
-                        app.icon = name == null ? 0
-                                : getResources().getIdentifier(name, "drawable", getPackageName());
+                        String activity = info.activityInfo.name;
+                        app.component = new ComponentName(pkg, activity);
+                        app.icon = drawable(map.find(pkg, activity));
+                        app.shortcutIcon = drawable(map.findFixed(pkg, activity));
                         apps.add(app);
                     }
                     Collections.sort(apps);
@@ -144,10 +159,15 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private int drawable(String name) {
+        return name == null ? 0
+                : getResources().getIdentifier(name, "drawable", getPackageName());
+    }
+
     private void showApps(List<App> apps) {
         List<String> without = new ArrayList<>();
         int cell = (getResources().getDisplayMetrics().widthPixels - dp(48)) / grid.getColumnCount();
-        for (App app : apps) {
+        for (final App app : apps) {
             if (app.icon == 0) {
                 without.add(app.label);
                 continue;
@@ -164,9 +184,18 @@ public class MainActivity extends Activity {
             label.setEllipsize(TextUtils.TruncateAt.END);
             box.addView(label, new LinearLayout.LayoutParams(cell - dp(8),
                     ViewGroup.LayoutParams.WRAP_CONTENT));
+            box.setContentDescription(getString(R.string.add_label, app.label));
+            box.setPadding(0, dp(8), 0, dp(8));
+            box.setBackground(new RippleDrawable(ColorStateList.valueOf(0x55FFFFFF), null,
+                    new ColorDrawable(Color.WHITE)));
+            box.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    addToHomeScreen(app);
+                }
+            });
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
             lp.width = cell;
-            lp.bottomMargin = dp(16);
             grid.addView(box, lp);
         }
         coverage.setText(getString(R.string.coverage, apps.size() - without.size(), apps.size()));
@@ -177,6 +206,40 @@ public class MainActivity extends Activity {
     }
 
     // ---- Applying --------------------------------------------------------
+
+    /** Asks the launcher to add a shortcut that opens the app but shows the Mono icon. */
+    private void addToHomeScreen(App app) {
+        ShortcutManager shortcuts = getSystemService(ShortcutManager.class);
+        if (shortcuts == null || !shortcuts.isRequestPinShortcutSupported()) {
+            toast(getString(R.string.pin_unsupported));
+            return;
+        }
+        // Draw both layers edge to edge; the launcher cuts them to its own icon shape.
+        AdaptiveIconDrawable icon = (AdaptiveIconDrawable) getDrawable(app.shortcutIcon);
+        int size = dp(108);
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        for (Drawable layer : new Drawable[] {icon.getBackground(), icon.getForeground()}) {
+            layer.setBounds(0, 0, size, size);
+            layer.draw(canvas);
+        }
+        Intent open = new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .setComponent(app.component)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        try {
+            shortcuts.requestPinShortcut(
+                    new ShortcutInfo.Builder(this, app.component.flattenToString())
+                            .setShortLabel(app.label)
+                            .setIcon(Icon.createWithAdaptiveBitmap(bitmap))
+                            .setIntent(open)
+                            .build(), null);
+        } catch (RuntimeException e) {
+            Log.w("Mono", "The launcher refused the shortcut", e);
+            toast(getString(R.string.pin_unsupported));
+        }
+    }
 
     private View applyButton() {
         TextView button = text(getString(R.string.apply), 16, Color.BLACK);
